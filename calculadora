@@ -1,0 +1,138 @@
+##Librerias
+import numpy as np
+import matplotlib.pyplot as plt
+import io
+import base64
+
+##clases
+# 1. CLASE
+class FuncionPolinomial:
+    
+    # 2. MÉTODO (Constructor que ahora recibe d para x³)
+    def __init__(self, d, a, b, c):
+        self.d = float(d) # Coeficiente de x³
+        self.a = float(a) # Coeficiente de x²
+        self.b = float(b) # Coeficiente de x
+        self.c = float(c) # Constante
+
+    # 3. MÉTODO (Para calcular raíces usando Numpy)
+    def calcular_raices(self):
+        # Numpy.roots pide los coeficientes ordenados del mayor grado al menor
+        coeficientes = [self.d, self.a, self.b, self.c]
+        
+        # Limpiamos los ceros a la izquierda por si el usuario no usa x³
+        while len(coeficientes) > 1 and coeficientes[0] == 0:
+            coeficientes.pop(0)
+            
+        raices_calculadas = np.roots(coeficientes)
+        raices_reales = []
+        
+         # 4. FOR e IF (Filtramos para quedarnos solo con las intersecciones reales)
+        for raiz in raices_calculadas:
+            if np.isreal(raiz):
+                raices_reales.append(raiz.real)
+                
+        # Ordenamos las raíces de menor a mayor
+        raices_reales.sort()
+        return raices_reales
+
+    def generar_coordenadas(self):
+        valores_x = []
+        valores_y = []
+        
+        # Definimos un rango fijo para ver la curva característica de x³
+        x_actual = -10.0
+        x_final = 10.0
+        paso = 0.2
+        
+        # 5. WHILE (Generamos los puntos del eje X)
+        while x_actual <= x_final:
+            valores_x.append(x_actual)
+            x_actual += paso
+            
+        # 6. FOR (Evaluamos cada punto en la función completa: dx³ + ax² + bx + c)
+        for x in valores_x:
+            y = (self.d * (x**3)) + (self.a * (x**2)) + (self.b * x) + self.c
+            valores_y.append(y)
+            
+        return valores_x, valores_y
+
+##funcion
+# 7. FUNCIÓN (Externa)
+def crear_grafica_base64(funcion):
+    x_coords, y_coords = funcion.generar_coordenadas()
+    
+    plt.figure(figsize=(5, 4))
+    
+    # Estilo oscuro
+    ax = plt.axes()
+    ax.set_facecolor("black")
+    plt.gcf().patch.set_facecolor('black')
+    ax.tick_params(colors='gray', labelsize=8)
+    
+    plt.plot(x_coords, y_coords, color='#ff9500', linewidth=2)
+    plt.axhline(0, color='gray', linewidth=1)
+    plt.axvline(0, color='gray', linewidth=1)
+    plt.grid(color='#333', linestyle='--')
+    
+    # Construir el título de la gráfica dinámicamente
+    titulo = "f(x) ="
+    if funcion.d != 0: titulo += f" {funcion.d}x³"
+    if funcion.a != 0: titulo += f" + {funcion.a}x²" if funcion.d != 0 else f" {funcion.a}x²"
+    if funcion.b != 0: titulo += f" + {funcion.b}x" if (funcion.d!=0 or funcion.a!=0) else f" {funcion.b}x"
+    titulo += f" + {funcion.c}"
+    
+    plt.title(titulo, color='white', fontsize=10)
+    
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', bbox_inches='tight', facecolor='black')
+    plt.close()
+    return base64.b64encode(buf.getvalue()).decode('utf-8')
+
+
+##servidor
+from flask import Flask, render_template, request, jsonify
+
+app = Flask(__name__)
+
+@app.route('/')
+def inicio():
+    # Recuerda tener tu archivo en la carpeta "templates/index.html"
+    return render_template('index.html')
+
+@app.route('/resolver', methods=['POST'])
+def resolver():
+    data = request.get_json()
+    
+    # Atrapamos todos los coeficientes que envía tu JavaScript
+    val_d = float(data.get('d', 0)) # Este es el x³
+    val_a = float(data.get('a', 0)) # Este es el x²
+    val_b = float(data.get('b', 0)) # Este es la x normal
+    val_c = float(data.get('c', 0)) # Esta es la constante
+    
+    if val_d != 0 or val_a != 0 or val_b != 0:
+        # Instanciamos nuestra nueva Clase Polinomial
+        mi_funcion = FuncionPolinomial(val_d, val_a, val_b, val_c)
+        raices = mi_funcion.calcular_raices()
+        
+        if len(raices) > 0:
+            # Formateamos los números a 2 decimales
+            texto_raices = [f"{r:.2f}" for r in raices]
+            res_texto = "Raíces X: " + " , ".join(texto_raices)
+        else:
+            res_texto = "No hay raíces reales"
+            
+        grafica = crear_grafica_base64(mi_funcion)
+    else:
+        res_texto = "Ingresa al menos una variable con 'x'"
+        grafica = ""
+        
+    return jsonify({
+        "res_texto": res_texto,
+        "grafica": grafica
+    })
+
+if __name__ == '__main__':
+    print(">>>  ¡TODO LISTO! Soporte para funciones cúbicas (x³) activado.")
+    print(">>> Entra a: http://127.0.0.1:5050")
+    app.run(port=5050, debug=False, use_reloader=False)
